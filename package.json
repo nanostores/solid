@@ -48,6 +48,9 @@
     "nanostores": ">=0.9.0 <2.0.0",
     "solid-js": "^2.0.0"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "devDependencies": {
     "@solidjs/testing-library": "1.0.0-rc.2",
     "@solidjs/vite-plugin": "3.0.1",
