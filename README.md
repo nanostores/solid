@@ -79,9 +79,20 @@ expect(screen.getByRole('heading')).toHaveTextContent('1');
 
 ## Migrating from Solid 1
 
-* Updates reach the DOM asynchronously (see [Testing](#testing)).
+Upgrade `solid-js`, `@solidjs/web`, `@solidjs/vite-plugin` and
+`@nanostores/solid` together, following Solid’s [migration guide].
+For `@nanostores/solid` itself:
+
+* `useStore` is called the same way and still returns an accessor.
+* Store updates are applied on the next microtask, not synchronously.
+  Reading the DOM right after `set()` returns the old content. In tests,
+  call `flush()` first (see [Testing](#testing)).
 * The second argument of `useStore` only accepts `key`. The `merge` option
   of Solid 1’s `ReconcileOptions` no longer exists.
+* Values you `set()` are no longer mutated in place, so you no longer need
+  to copy objects you don’t own before storing them.
+
+[migration guide]: https://docs.solidjs.com/migration/from-solid-1
 
 ## License
 
