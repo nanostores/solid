@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@solidjs/testing-library'
 import { afterEach, expect, it } from 'vitest'
 import { delay } from 'nanodelay'
 
-import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js'
+import { For, Match, Show, Switch, createMemo, createSignal, flush } from 'solid-js'
 import { useStore } from './'
 
 afterEach(() => {
@@ -60,12 +60,15 @@ it('renders simple store', async () => {
 
   letterStore.set('b')
   letterStore.set('c')
+  flush()
 
   expect(screen.getByTestId('test1')).toHaveTextContent('c')
   expect(screen.getByTestId('test2')).toHaveTextContent('c')
   expect(renders).toBe(1)
 
   screen.getByRole('button').click()
+
+  flush()
 
   expect(screen.queryByTestId('test')).not.toBeInTheDocument()
   expect(renders).toBe(1)
@@ -108,6 +111,7 @@ it('renders map store', async () => {
 
   nameStore.setKey('first', 'Anton')
   nameStore.setKey('last', 'Lavey')
+  flush()
 
   expect(screen.getByTestId('test')).toHaveTextContent('Anton Lavey')
   expect(renders).toBe(1)
@@ -160,6 +164,7 @@ it('renders array store - items with "id" key', async () => {
 
   // push an item
   listStore.set([...listStore.get(), { id: 4, name: 'grape' }])
+  flush()
   expect(screen.getAllByTestId('test-item').map(item => item.textContent)).toEqual([
     '1 apple',
     '2 banana',
@@ -169,6 +174,7 @@ it('renders array store - items with "id" key', async () => {
 
   // reverse
   listStore.set(listStore.get().toReversed())
+  flush()
   expect(screen.getAllByTestId('test-item').map(item => item.textContent)).toEqual([
     '4 grape',
     '3 orange',
@@ -178,6 +184,7 @@ it('renders array store - items with "id" key', async () => {
 
   // sort
   listStore.set(listStore.get().toSorted((a, b) => a.name.localeCompare(b.name, 'en')))
+  flush()
   expect(screen.getAllByTestId('test-item').map(item => item.textContent)).toEqual([
     '1 apple',
     '2 banana',
@@ -235,6 +242,7 @@ it('renders array store - items with other key property', async () => {
 
   // push an item
   listStore.set([...listStore.get(), { itemId: 4, name: 'grape' }])
+  flush()
   expect(screen.getAllByTestId('test-item').map(item => item.textContent)).toEqual([
     '1 apple',
     '2 banana',
@@ -244,6 +252,7 @@ it('renders array store - items with other key property', async () => {
 
   // reverse
   listStore.set(listStore.get().toReversed())
+  flush()
   expect(screen.getAllByTestId('test-item').map(item => item.textContent)).toEqual([
     '4 grape',
     '3 orange',
@@ -253,6 +262,7 @@ it('renders array store - items with other key property', async () => {
 
   // sort
   listStore.set(listStore.get().toSorted((a, b) => a.name.localeCompare(b.name, 'en')))
+  flush()
   expect(screen.getAllByTestId('test-item').map(item => item.textContent)).toEqual([
     '1 apple',
     '2 banana',
@@ -310,14 +320,80 @@ it('does not reload store on component changes', async () => {
   expect(screen.getByTestId('test')).toHaveTextContent('1 S')
 
   screen.getByRole('button').click()
+
+  flush()
   expect(screen.getByTestId('test')).toHaveTextContent('2 S')
   expect(destroyed).toBe('')
 
   screen.getByRole('button').click()
+
+  flush()
 
   expect(screen.queryByTestId('test')).not.toBeInTheDocument()
   expect(destroyed).toBe('')
 
   await delay(STORE_UNMOUNT_DELAY)
   expect(destroyed).toBe('S')
+})
+
+it('keeps item identity on reorder with a custom key', () => {
+  const listStore = atom<{ itemId: number; name: string }[]>([
+    { itemId: 1, name: 'apple' },
+    { itemId: 2, name: 'banana' },
+  ])
+
+  const Wrapper = () => {
+    const list = useStore(listStore, { key: 'itemId' })
+    return (
+      <div>
+        <For each={list()}>{item => <div data-testid="test-item">{item.name}</div>}</For>
+      </div>
+    )
+  }
+
+  render(Wrapper)
+  const [apple, banana] = screen.getAllByTestId('test-item')
+
+  // New objects with the same keys: reconcile must match them, so <For> moves nodes.
+  listStore.set([
+    { itemId: 2, name: 'banana' },
+    { itemId: 1, name: 'apple' },
+  ])
+  flush()
+
+  expect(screen.getAllByTestId('test-item')).toEqual([banana, apple])
+})
+
+it('does not mutate values that were set', () => {
+  const first = [
+    { id: 1, name: 'apple' },
+    { id: 2, name: 'banana' },
+  ]
+  const second = [
+    { id: 2, name: 'cherry' },
+    { id: 1, name: 'date' },
+  ]
+  const listStore = atom(first)
+
+  const Wrapper = () => {
+    const list = useStore(listStore)
+    return <For each={list()}>{item => <div>{item.name}</div>}</For>
+  }
+
+  render(Wrapper)
+  listStore.set(second)
+  flush()
+  listStore.set([{ id: 1, name: 'elderberry' }])
+  flush()
+
+  expect([first, second]).toEqual([
+    [
+      { id: 1, name: 'apple' },
+      { id: 2, name: 'banana' },
+    ],
+    [
+      { id: 2, name: 'cherry' },
+      { id: 1, name: 'date' },
+    ],
+  ])
 })
