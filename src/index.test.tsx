@@ -363,3 +363,37 @@ it('keeps item identity on reorder with a custom key', () => {
 
   expect(screen.getAllByTestId('test-item')).toEqual([banana, apple])
 })
+
+it('does not mutate values that were set', () => {
+  const first = [
+    { id: 1, name: 'apple' },
+    { id: 2, name: 'banana' },
+  ]
+  const second = [
+    { id: 2, name: 'cherry' },
+    { id: 1, name: 'date' },
+  ]
+  const listStore = atom(first)
+
+  const Wrapper = () => {
+    const list = useStore(listStore)
+    return <For each={list()}>{item => <div>{item.name}</div>}</For>
+  }
+
+  render(Wrapper)
+  listStore.set(second)
+  flush()
+  listStore.set([{ id: 1, name: 'elderberry' }])
+  flush()
+
+  expect([first, second]).toEqual([
+    [
+      { id: 1, name: 'apple' },
+      { id: 2, name: 'banana' },
+    ],
+    [
+      { id: 2, name: 'cherry' },
+      { id: 1, name: 'date' },
+    ],
+  ])
+})
