@@ -1,9 +1,11 @@
 import type { Store, StoreValue } from 'nanostores'
-import { createStore, reconcile, ReconcileOptions } from 'solid-js/store'
 import type { Accessor } from 'solid-js'
-import { onCleanup } from 'solid-js'
+import { createStore, onCleanup, reconcile } from 'solid-js'
 
-type UseStoreOptions = ReconcileOptions
+interface UseStoreOptions {
+  /** Key used to match array items during reconciliation (default `"id"`). */
+  key?: string
+}
 
 /**
  * Subscribes to store changes and gets store’s value.
@@ -15,23 +17,21 @@ export function useStore<SomeStore extends Store, Value extends StoreValue<SomeS
   store: SomeStore,
   options: UseStoreOptions = {},
 ): Accessor<Value> {
-  // Activate the store explicitly:
-  // https://github.com/nanostores/solid/issues/19
-  const unbindActivation = store.listen(() => {})
+  const key = options.key ?? 'id'
+
+  // `listen` activates the store (https://github.com/nanostores/solid/issues/19)
+  // without calling back synchronously: Solid 2 forbids writing reactive state
+  // while the component is being created.
+  const unlisten = store.listen(newValue => {
+    // Specify the key for reconciliation to match items in array store.
+    setState(reconcile({ value: newValue }, key))
+  })
 
   const [state, setState] = createStore({
     value: store.get(),
   })
 
-  const unsubscribe = store.subscribe(newValue => {
-    // Specify the key for reconciliation to match items in array store.
-    setState('value', reconcile(newValue, options))
-  })
-
-  onCleanup(() => unsubscribe())
-
-  // Remove temporary listener now that there is already a proper subscriber.
-  unbindActivation()
+  onCleanup(() => unlisten())
 
   return () => state.value
 }
